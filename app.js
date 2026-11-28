@@ -12,24 +12,34 @@ const BYKEY = new Map(ALL.map(a => [a.key, a]));
 
 /* ───────── 저장소 ───────── */
 const STORE = 'nori_v1';
-function loadState(){
-  const base = {birth:'', band:'m18', fav:[], log:[]};
-  try{
-    const s = JSON.parse(localStorage.getItem(STORE) || 'null');
-    if (s && typeof s === 'object') {
-      if (typeof s.birth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.birth)) base.birth = s.birth;
-      if (BANDS.some(b => b.id === s.band)) base.band = s.band;
-      if (Array.isArray(s.fav)) base.fav = s.fav.filter(k => BYKEY.has(k));
-      if (Array.isArray(s.log)) base.log = s.log.filter(e => e && BYKEY.has(e.k) && /^\d{4}-\d{2}-\d{2}$/.test(e.d));
+/* 저장소·백업에서 읽은 값은 모두 여기서 걸러요 */
+function cleanData(s){
+  const base = {birth:'', band:'m18', fav:[], log:[], plan:{}};
+  const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (!s || typeof s !== 'object') return base;
+  if (isDate(s.birth)) base.birth = s.birth;
+  if (BANDS.some(b => b.id === s.band)) base.band = s.band;
+  if (Array.isArray(s.fav)) base.fav = s.fav.filter(k => BYKEY.has(k));
+  if (Array.isArray(s.log)) base.log = s.log.filter(e => e && BYKEY.has(e.k) && isDate(e.d)).map(e => ({k:e.k, d:e.d}));
+  if (s.plan && typeof s.plan === 'object') {
+    for (const [week, p] of Object.entries(s.plan)) {
+      if (!isDate(week) || !p || !BANDS.some(b => b.id === p.band) || !p.days || typeof p.days !== 'object') continue;
+      base.plan[week] = {band:p.band, max:[0,10,20].includes(p.max) ? p.max : 0,
+        days: Object.fromEntries(Object.entries(p.days).filter(([d,k]) => isDate(d) && BYKEY.has(k)))};
     }
-  }catch(e){ /* 저장이 막힌 환경에서는 기본값 사용 */ }
+  }
   return base;
+}
+function loadState(){
+  try{ return cleanData(JSON.parse(localStorage.getItem(STORE) || 'null')); }
+  catch(e){ return cleanData(null); /* 저장이 막힌 환경에서는 기본값 사용 */ }
 }
 const state = loadState();
 let storageOk = true;
 function save(){
   try{ localStorage.setItem(STORE, JSON.stringify(state)); storageOk = true; }
   catch(e){ if (storageOk) toast('이 환경에서는 기록이 저장되지 않아요'); storageOk = false; }
+  driveChanged();
 }
 
 /* ───────── 도우미 ───────── */
@@ -104,7 +114,7 @@ function chips(group, current, options){
 }
 function card(a, opts = {}){
   const c = CATS[a.cat], fav = state.fav.includes(a.key);
-  const done = state.log.some(e => e.k === a.key && e.d === ymd());
+  const done = opts.done !== undefined ? opts.done : state.log.some(e => e.k === a.key && e.d === ymd());
   const bandTag = opts.showBand ? BANDS.find(b => b.id === a.band).label + ' · ' : '';
   return `<div class="card" style="--c:${c.color}">
     <span class="icon" aria-hidden="true">${c.icon}</span>
@@ -116,6 +126,7 @@ function card(a, opts = {}){
     <span class="side">
       <button type="button" class="star" data-act="fav" data-key="${esc(a.key)}" aria-pressed="${fav}" aria-label="${esc(a.title)} 찜">${fav ? '★' : '☆'}</button>
       ${opts.slot !== undefined ? `<button type="button" class="swap" data-act="swap" data-slot="${opts.slot}">바꾸기</button>` : ''}
+      ${opts.planSwap ? `<button type="button" class="swap" data-act="pswap" data-date="${opts.planSwap}">바꾸기</button>` : ''}
     </span>
   </div>`;
 }
@@ -179,7 +190,9 @@ function viewRecord(){
   html += '<section class="panel"><h2>놀이 일기</h2>' +
     (recent.length ? recent.map(e => `<div class="log"><span>${e.d.slice(5).replace('-','/')} · ${esc(BYKEY.get(e.k).title)}</span><button type="button" data-act="unlog" data-index="${e.i}">삭제</button></div>`).join('')
       : '<p class="small">놀이를 열고 “오늘 했어요”를 누르면 기록돼요.</p>') +
-    '<p class="small" style="margin-top:10px">기록은 지금 쓰는 기기의 브라우저에만 저장돼요.</p></section>';
+    '<p class="small" style="margin-top:10px">기록은 지금 쓰는 기기의 브라우저에 저장돼요. 아래 구글 백업을 켜면 내 드라이브에도 보관돼요.</p></section>';
+  driveEnsureLib();
+  html += backupHtml();
   html += `<section><button type="button" class="btn ghost block" data-act="wipe">${wipeArmed ? '한 번 더 누르면 모두 삭제돼요' : '저장된 데이터 모두 지우기'}</button></section>`;
   return html;
 }
@@ -196,7 +209,7 @@ function viewGuide(){
     <p class="small" style="margin-top:8px"><a href="privacy.html">개인정보 처리방침</a></p></section>`;
 }
 
-const TABS = [['today','🎲','오늘 놀이'],['all','🔎','전체 놀이'],['record','⭐','찜·기록'],['guide','🌱','발달·안전']];
+const TABS = [['today','🎲','오늘 놀이'],['plan','📅','주간 계획'],['all','🔎','전체 놀이'],['record','⭐','찜·기록'],['guide','🌱','발달·안전']];
 function renderHeader(){
   $('ruler').innerHTML = BANDS.map(b => `<button type="button" data-act="band" data-val="${b.id}" aria-pressed="${b.id===state.band}">${b.label}</button>`).join('');
   const m = state.birth ? monthsFrom(state.birth) : null;
@@ -217,13 +230,13 @@ function render(){
   const prev = $('ruler').scrollLeft;
   renderHeader();
   $('ruler').scrollLeft = prev;
-  $('main').innerHTML = {today:viewToday, all:viewAll, record:viewRecord, guide:viewGuide}[tab]();
+  $('main').innerHTML = {today:viewToday, plan:viewPlan, all:viewAll, record:viewRecord, guide:viewGuide}[tab]();
   $('back').hidden = tab === 'today';
   $('nav').innerHTML = TABS.map(([id,icon,label]) => `<button type="button" data-act="tab" data-val="${id}"${id===tab?' aria-current="page"':''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('');
 }
 
 /* ───────── 화면 전환 + 뒤로가기 (history API) ─────────
-   주소: #/today(첫 화면) · #/all · #/record · #/guide · #/<탭>/p/<연령>/<놀이> · #/<탭>/birth
+   주소: #/today(첫 화면) · #/plan · #/all · #/record · #/guide · #/<탭>/p/<연령>/<놀이> · #/<탭>/birth
    기록 깊이 d: 0 = 오늘 놀이(첫 화면). 뒤로가기는 상세 → 탭 → 첫 화면 → 앱 종료 순서. */
 const depth = () => (history.state && history.state.d) || 0;
 const scrolls = {};
@@ -267,6 +280,7 @@ function apply(fromHistory, wanted){
   if (wanted && location.hash !== wanted) { try { location.hash = wanted; } catch(e) {} }
   const r = parseRoute(), tabChanged = r.tab !== tab, wasOpen = sheetMode !== null, wasKey = sheetKey;
   renderedHash = hash;
+  if (r.tab !== tab) { planWeek = 0; drive.delArmed = false; }
   tab = r.tab; sheetMode = r.mode; sheetKey = r.key; wipeArmed = false;
   const y = window.scrollY;
   if (sheetKey) {                            // 공유 링크로 열면 그 놀이의 연령대를 보여줘요
@@ -335,7 +349,7 @@ function drawActivity(){
 }
 function drawBirth(){
   $('sheet').innerHTML = `<div class="sheet-head"><h2 id="sheetTitle">아이 생일</h2><button type="button" class="close" data-act="close" aria-label="닫기">✕</button></div>
-    <div class="panel"><label for="birth" class="small">생일을 넣으면 연령대를 자동으로 맞춰요. 이 기기에만 저장돼요.</label>
+    <div class="panel"><label for="birth" class="small">생일을 넣으면 연령대를 자동으로 맞춰요. 이 기기에 저장되고, 구글 백업을 켠 경우 내 드라이브에도 저장돼요.</label>
     <input type="date" id="birth" max="${ymd()}" value="${esc(state.birth)}"><p class="warn" id="birthErr" hidden style="margin-top:8px"></p></div>
     <div class="actions">${state.birth ? '<button type="button" class="btn ghost" data-act="clearBirth">생일 지우기</button>' : ''}<button type="button" class="btn" data-act="saveBirth">저장</button></div>`;
 }
@@ -348,6 +362,9 @@ document.addEventListener('click', e => {
   const {act, val, key, group, slot, index} = el.dataset;
   if (act === 'tab') goTab(val);
   else if (act === 'band') { state.band = val; save(); render(); scrollRuler(); }
+  else if (act === 'set' && group === 'plan.max') planAction('pmax', el);
+  else if (['week','remake','pband','pswap','pdone'].includes(act)) planAction(act, el);
+  else if (act.startsWith('g-')) driveAction(act.slice(2));
   else if (act === 'set') {
     const [obj, prop] = group.split('.');
     const target = obj === 'home' ? home : filter;
@@ -371,9 +388,11 @@ document.addEventListener('click', e => {
   }
   else if (act === 'wipe') {
     if (!wipeArmed) { wipeArmed = true; render(); return; }
-    Object.assign(state, {birth:'', band:'m18', fav:[], log:[]}); wipeArmed = false; home.picks = null;
-    try { localStorage.removeItem(STORE); } catch(e) {}
-    render(); scrollRuler(); toast('저장된 데이터를 모두 지웠어요');
+    const hadBackup = sync.on;
+    driveForget();                              // 빈 내용이 백업에 덮어써지지 않게 먼저 연결 해제
+    Object.assign(state, cleanData(null)); wipeArmed = false; home.picks = null;
+    try { localStorage.removeItem(STORE); localStorage.removeItem(SYNC_KEY); } catch(e) {}
+    render(); scrollRuler(); toast(hadBackup ? '이 기기 데이터를 지웠어요. 구글 백업은 남아 있어요' : '저장된 데이터를 모두 지웠어요', null, null, hadBackup ? 3500 : 0);
   }
   else if (act === 'close') closeSheet();
   else if (act === 'fav') {
@@ -419,7 +438,9 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && $('overlay').hidden) render();
+  if (!document.hidden) driveCheck();         // 다른 기기에서 바뀐 백업 확인
 });
+window.addEventListener('online', driveCheck);
 
 /* ───────── 서비스워커 & 자동 업데이트 ───────── */
 let pendingReload = false;
@@ -455,3 +476,4 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 }
 apply(false);
 scrollRuler();
+driveCheck();

@@ -10,6 +10,8 @@
 |---|---|
 | `index.html` / `style.css` / `app.js` | 화면과 동작 |
 | `data.js` | **놀이·연령 안내 데이터 (놀이를 고칠 때는 이 파일만)** |
+| `plan.js` | 주간 놀이 계획 |
+| `backup.js` | 구글 드라이브 백업·복원 |
 | `sw.js` | 서비스워커 (오프라인 + 자동 업데이트) |
 | `manifest.webmanifest`, `icons/` | 설치형 앱 정보와 아이콘 |
 | `privacy.html` | 개인정보 처리방침 |
@@ -25,6 +27,13 @@
 ```
 
 같은 연령대 안에서 제목은 겹치지 않게 하고, 제목을 바꾸면 그 놀이의 찜·기록은 연결이 끊어집니다.
+
+## 구글 드라이브 백업
+
+- 클라이언트 ID는 `backup.js` 의 `GOOGLE_CLIENT_ID` 입니다. 운동 타이머(workout-timer)와 함께 쓰므로, Google Cloud Console 에서 이 ID를 바꾸거나 지우면 두 앱에 모두 영향이 있습니다.
+- 승인된 JavaScript 원본에 `https://myabc4411-oss.github.io` 가 있어야 합니다.
+- 권한은 `drive.appdata` 하나이고, 파일 이름은 `what-to-play-backup.json` 입니다.
+- 로그아웃에서 권한 취소(revoke)를 하지 않습니다. 취소하면 운동 타이머 연결까지 끊깁니다.
 
 ## 배포
 
