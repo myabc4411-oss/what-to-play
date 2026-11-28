@@ -7,7 +7,7 @@
 const BUILD = '__BUILD__';
 const CACHE = 'wtp-' + BUILD;
 const CORE = [
-  './', './index.html', './style.css', './app.js', './data.js', './plan.js', './backup.js',
+  './', './index.html', './style.css', './app.js', './data.js', './mine.js', './plan.js', './backup.js',
   './manifest.webmanifest', './privacy.html',
   './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png', './icons/apple-touch-icon.png'
 ];

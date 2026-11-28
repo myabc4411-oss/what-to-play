@@ -14,18 +14,22 @@ const BYKEY = new Map(ALL.map(a => [a.key, a]));
 const STORE = 'nori_v1';
 /* 저장소·백업에서 읽은 값은 모두 여기서 걸러요 */
 function cleanData(s){
-  const base = {birth:'', band:'m18', fav:[], log:[], plan:{}};
+  const base = {birth:'', band:'m18', fav:[], log:[], plan:{}, mine:[]};
   const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
   if (!s || typeof s !== 'object') return base;
   if (isDate(s.birth)) base.birth = s.birth;
   if (BANDS.some(b => b.id === s.band)) base.band = s.band;
-  if (Array.isArray(s.fav)) base.fav = s.fav.filter(k => BYKEY.has(k));
-  if (Array.isArray(s.log)) base.log = s.log.filter(e => e && BYKEY.has(e.k) && isDate(e.d)).map(e => ({k:e.k, d:e.d}));
+  base.mine = cleanMine(s.mine);
+  const builtin = k => !isMineKey(k) && BYKEY.has(k);                 // 앱에 담긴 놀이
+  const own = new Set(base.mine.map(m => 'my|' + m.id));              // 함께 읽은 내 놀이
+  const known = k => builtin(k) || own.has(k);
+  if (Array.isArray(s.fav)) base.fav = s.fav.filter(known);
+  if (Array.isArray(s.log)) base.log = s.log.filter(e => e && known(e.k) && isDate(e.d)).map(e => ({k:e.k, d:e.d}));
   if (s.plan && typeof s.plan === 'object') {
     for (const [week, p] of Object.entries(s.plan)) {
       if (!isDate(week) || !p || !BANDS.some(b => b.id === p.band) || !p.days || typeof p.days !== 'object') continue;
       base.plan[week] = {band:p.band, max:[0,10,20].includes(p.max) ? p.max : 0,
-        days: Object.fromEntries(Object.entries(p.days).filter(([d,k]) => isDate(d) && BYKEY.has(k)))};
+        days: Object.fromEntries(Object.entries(p.days).filter(([d,k]) => isDate(d) && builtin(k)))};
     }
   }
   return base;
@@ -35,6 +39,7 @@ function loadState(){
   catch(e){ return cleanData(null); /* 저장이 막힌 환경에서는 기본값 사용 */ }
 }
 const state = loadState();
+syncMine();
 let storageOk = true;
 function save(){
   try{ localStorage.setItem(STORE, JSON.stringify(state)); storageOk = true; }
@@ -115,13 +120,15 @@ function chips(group, current, options){
 function card(a, opts = {}){
   const c = CATS[a.cat], fav = state.fav.includes(a.key);
   const done = opts.done !== undefined ? opts.done : state.log.some(e => e.k === a.key && e.d === ymd());
-  const bandTag = opts.showBand ? BANDS.find(b => b.id === a.band).label + ' · ' : '';
+  const bandTag = opts.showBand && !a.mine ? BANDS.find(b => b.id === a.band).label + ' · ' : '';
+  const info = a.mine ? [mineMeta(a), a.memo.split('\n')[0].slice(0,60)]
+    : [`${bandTag}${c.name} · 약 ${a.min}분 · ${placeName(a.place)} · ${energyName(a.energy)}`, a.good];
   return `<div class="card" style="--c:${c.color}">
     <span class="icon" aria-hidden="true">${c.icon}</span>
     <button type="button" class="card-main" data-act="open" data-key="${esc(a.key)}">
       <strong>${esc(a.title)}${done ? ' ✅' : ''}</strong>
-      <span class="meta">${bandTag}${c.name} · 약 ${a.min}분 · ${placeName(a.place)} · ${energyName(a.energy)}</span>
-      <span class="meta">${esc(a.good)}</span>
+      <span class="meta">${info[0]}</span>
+      <span class="meta">${esc(info[1])}</span>
     </button>
     <span class="side">
       <button type="button" class="star" data-act="fav" data-key="${esc(a.key)}" aria-pressed="${fav}" aria-label="${esc(a.title)} 찜">${fav ? '★' : '☆'}</button>
@@ -144,6 +151,7 @@ function viewToday(){
     html += `<div class="slot">${s.name}</div>` + (a ? card(a,{slot:i}) : '<div class="empty">이 조건에 맞는 놀이가 없어요. 장소나 시간을 바꿔 보세요.</div>');
   });
   html += '</section>';
+  html += '<section><button type="button" class="btn ghost block" data-act="m-new">✏️ 우리가 만든 놀이 기록하기</button></section>';
   if (young) html += `<p class="warn">⚠️ 36개월 미만은 ${SMALL} ${WATER}</p>`;
   html += installHtml();
   return html;
@@ -183,12 +191,13 @@ function viewRecord(){
   let html = `<section class="panel"><h2>최근 7일 놀이 균형</h2><p class="small">총 ${week.length}번 놀았어요. 분야를 누르면 해당 놀이를 보여줘요.</p>` +
     Object.entries(CATS).map(([k,c]) => `<button type="button" class="bar-row" style="--c:${c.color}" data-act="gocat" data-val="${k}">
       <span>${c.icon} ${c.name}</span><span class="bar"><i style="width:${counts[k]/max*100}%"></i></span><span>${counts[k]}회</span></button>`).join('') + '</section>';
+  html += mineSection();
   const favs = state.fav.map(k => BYKEY.get(k));
   html += '<section><div class="row-title"><h2>찜한 놀이</h2></div>' +
     (favs.length ? favs.map(a => card(a,{showBand:true})).join('') : '<div class="empty">☆를 누르면 여기에 모여요.<br><button type="button" class="btn" data-act="tab" data-val="all">놀이 둘러보기</button></div>') + '</section>';
   const recent = state.log.map((e,i) => ({...e,i})).sort((a,b) => b.d.localeCompare(a.d) || b.i - a.i).slice(0,30);
   html += '<section class="panel"><h2>놀이 일기</h2>' +
-    (recent.length ? recent.map(e => `<div class="log"><span>${e.d.slice(5).replace('-','/')} · ${esc(BYKEY.get(e.k).title)}</span><button type="button" data-act="unlog" data-index="${e.i}">삭제</button></div>`).join('')
+    (recent.length ? recent.map(e => `<div class="log"><span>${e.d.slice(5).replace('-','/')} · ${isMineKey(e.k) ? '✏️ ' : ''}${esc(BYKEY.get(e.k).title)}</span><button type="button" data-act="unlog" data-index="${e.i}">삭제</button></div>`).join('')
       : '<p class="small">놀이를 열고 “오늘 했어요”를 누르면 기록돼요.</p>') +
     '<p class="small" style="margin-top:10px">기록은 지금 쓰는 기기의 브라우저에 저장돼요. 아래 구글 백업을 켜면 내 드라이브에도 보관돼요.</p></section>';
   driveEnsureLib();
@@ -237,6 +246,7 @@ function render(){
 
 /* ───────── 화면 전환 + 뒤로가기 (history API) ─────────
    주소: #/today(첫 화면) · #/plan · #/all · #/record · #/guide · #/<탭>/p/<연령>/<놀이> · #/<탭>/birth
+         #/<탭>/new(내 놀이 기록) · #/<탭>/edit/<id>(내 놀이 수정) · 내 놀이 상세는 p/my/<id>
    기록 깊이 d: 0 = 오늘 놀이(첫 화면). 뒤로가기는 상세 → 탭 → 첫 화면 → 앱 종료 순서. */
 const depth = () => (history.state && history.state.d) || 0;
 const scrolls = {};
@@ -246,6 +256,8 @@ function parseRoute(){
   const p = location.hash.replace(/^#\/?/, '').split('/');
   const t = TABS.some(x => x[0] === p[0]) ? p[0] : 'today';
   if (p[1] === 'birth') return {tab:t, mode:'birth', key:null};
+  if (p[1] === 'new') return {tab:t, mode:'new', key:null};
+  if (p[1] === 'edit' && BYKEY.has('my|' + p[2])) return {tab:t, mode:'edit', key:'my|' + p[2]};
   if (p[1] === 'p' && p[2] && p[3]) {
     let key; try { key = p[2] + '|' + decodeURIComponent(p[3]); } catch(e) { key = ''; }
     if (BYKEY.has(key)) return {tab:t, mode:'activity', key};
@@ -281,10 +293,10 @@ function apply(fromHistory, wanted){
   const r = parseRoute(), tabChanged = r.tab !== tab, wasOpen = sheetMode !== null, wasKey = sheetKey;
   renderedHash = hash;
   if (r.tab !== tab) { planWeek = 0; drive.delArmed = false; }
-  tab = r.tab; sheetMode = r.mode; sheetKey = r.key; wipeArmed = false;
+  tab = r.tab; sheetMode = r.mode; sheetKey = r.key; wipeArmed = false; mineDelArmed = false;
   const y = window.scrollY;
   if (sheetKey) {                            // 공유 링크로 열면 그 놀이의 연령대를 보여줘요
-    const b = BYKEY.get(sheetKey).band; if (tab === 'today' && state.band !== b) { state.band = b; save(); }
+    const b = BYKEY.get(sheetKey).band; if (b && tab === 'today' && state.band !== b) { state.band = b; save(); }
   }
   render();
   if (tabChanged) {
@@ -293,7 +305,7 @@ function apply(fromHistory, wanted){
   } else window.scrollTo(0, y);
   if (sheetMode) {
     if (!wasOpen) lastFocus = document.activeElement;
-    if (sheetMode === 'birth') drawBirth(); else drawActivity();
+    if (sheetMode === 'birth') drawBirth(); else if (sheetMode === 'activity') drawActivity(); else drawMineForm();
     $('overlay').hidden = false; document.body.style.overflow = 'hidden';
     $('sheet').scrollTop = 0; $('sheet').focus({preventScroll:true});
   } else if (wasOpen) {
@@ -332,6 +344,7 @@ function share(key){
 
 /* ───────── 상세 시트 ───────── */
 function drawActivity(){
+  if (isMineKey(sheetKey)) return drawMineDetail();
   const a = BYKEY.get(sheetKey), c = CATS[a.cat];
   const fav = state.fav.includes(a.key);
   const done = state.log.some(e => e.k === a.key && e.d === ymd());
@@ -356,11 +369,16 @@ function drawBirth(){
 
 /* ───────── 이벤트 ───────── */
 document.addEventListener('click', e => {
-  if (e.target === $('overlay')) return closeSheet();
+  if (e.target === $('overlay')) {
+    if (sheetMode === 'new' || sheetMode === 'edit') return;   // 쓰던 글이 바깥 터치로 사라지지 않게
+    return closeSheet();
+  }
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const {act, val, key, group, slot, index} = el.dataset;
+  if (sheetKey && !BYKEY.has(sheetKey)) return closeSheet();   // 삭제·복원으로 없어진 내 놀이
   if (act === 'tab') goTab(val);
+  else if (act.startsWith('m-')) mineAction(act.slice(2), el);
   else if (act === 'band') { state.band = val; save(); render(); scrollRuler(); }
   else if (act === 'set' && group === 'plan.max') planAction('pmax', el);
   else if (['week','remake','pband','pswap','pdone'].includes(act)) planAction(act, el);
@@ -390,7 +408,7 @@ document.addEventListener('click', e => {
     if (!wipeArmed) { wipeArmed = true; render(); return; }
     const hadBackup = sync.on;
     driveForget();                              // 빈 내용이 백업에 덮어써지지 않게 먼저 연결 해제
-    Object.assign(state, cleanData(null)); wipeArmed = false; home.picks = null;
+    Object.assign(state, cleanData(null)); syncMine(); wipeArmed = false; home.picks = null;
     try { localStorage.removeItem(STORE); localStorage.removeItem(SYNC_KEY); } catch(e) {}
     render(); scrollRuler(); toast(hadBackup ? '이 기기 데이터를 지웠어요. 구글 백업은 남아 있어요' : '저장된 데이터를 모두 지웠어요', null, null, hadBackup ? 3500 : 0);
   }
@@ -424,12 +442,12 @@ $('back').addEventListener('click', goBack);
 document.addEventListener('input', e => {
   if (e.target.id === 'q') { filter.q = e.target.value; $('list').innerHTML = listHtml(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'q') e.target.blur(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'q' || e.target.id === 'mtitle')) e.target.blur(); });
 document.addEventListener('keydown', e => {
   if ($('overlay').hidden) return;
   if (e.key === 'Escape') return closeSheet();
   if (e.key === 'Tab') {
-    const f = [...$('sheet').querySelectorAll('button,input')];
+    const f = [...$('sheet').querySelectorAll('button,input,textarea')];
     if (!f.length) return;
     const first = f[0], last = f[f.length-1], cur = document.activeElement;
     if (e.shiftKey && (cur === first || cur === $('sheet'))) { e.preventDefault(); last.focus(); }

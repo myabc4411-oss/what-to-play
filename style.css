@@ -16,7 +16,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif;font-size:15px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
-button,input{font:inherit;color:inherit}
+button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0}
 :focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .wrap{max-width:600px;margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom))}
@@ -57,7 +57,7 @@ h3{font-size:17px;margin-bottom:6px}
 .warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:11px 13px;font-size:13.5px}
 .empty{text-align:center;color:var(--sub);padding:26px 14px;border:1px dashed var(--line);border-radius:16px}
 .empty .btn{margin-top:10px}
-input[type=search],input[type=date]{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--card);min-width:0}
+input[type=search],input[type=date],input[type=text],textarea{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--card);min-width:0}
 ul,ol{padding-left:20px}
 li{margin:4px 0}
 .bar-row{display:grid;grid-template-columns:104px 1fr 34px;gap:8px;align-items:center;width:100%;padding:4px 0;font-size:13px;text-align:left}
@@ -118,3 +118,11 @@ h1{font-size:23px;white-space:nowrap}
 .btn:disabled{opacity:.5;cursor:default}
 #driveMsg{margin-top:8px}
 #driveMsg:empty{display:none}
+
+/* ── 내가 만든 놀이 ── */
+input[type=text],textarea{font-size:16px;background:var(--bg)}
+textarea{display:block;resize:vertical;min-height:96px;line-height:1.6}
+.pre{white-space:pre-wrap}
+.frow{display:flex;gap:8px;align-items:center}
+.frow input{flex:1}
+.frow .btn{white-space:nowrap}

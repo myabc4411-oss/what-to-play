@@ -94,12 +94,14 @@ function viewPlan(){
   dates.forEach((date, i) => {
     const a = plan.days[date] && BYKEY.get(plan.days[date]);
     const logs = a ? [] : state.log.filter(e => e.d === date).map(e => esc(BYKEY.get(e.k).title));
+    const own = a ? state.log.filter(e => e.d === date && isMineKey(e.k)).map(e => esc(BYKEY.get(e.k).title)) : [];
     if (!a && !logs.length) return;                     // 계획도 기록도 없는 지난 날은 숨겨요
     html += `<div class="slot${date === today ? ' today' : ''}">${DAY_NAMES[i]} ${shortDate(date)}${date === today ? ' · 오늘' : ''}</div>`;
     if (!a) { html += `<p class="day-empty">이날 한 놀이: ${logs.join(', ')}</p>`; return; }
     const ok = isDone(a.key, date);
     html += `<div class="plan-day">${card(a, {done: ok, planSwap: date >= today && !ok ? date : ''})}` +
-      (date <= today ? `<button type="button" class="plan-done" data-act="pdone" data-date="${date}" aria-pressed="${ok}">${ok ? '✅ 완료 (누르면 취소)' : '✓ 했어요'}</button>` : '') + '</div>';
+      (date <= today ? `<button type="button" class="plan-done" data-act="pdone" data-date="${date}" aria-pressed="${ok}">${ok ? '✅ 완료 (누르면 취소)' : '✓ 했어요'}</button>` : '') +
+      (own.length ? `<p class="day-empty">✏️ 이날 만든 놀이: ${own.join(', ')}</p>` : '') + '</div>';
   });
   html += '</section>';
   if (planWeek === 0 && today === dates[6]) html += '<section><button type="button" class="btn block" data-act="week" data-val="1">다음 주 계획 보기</button></section>';

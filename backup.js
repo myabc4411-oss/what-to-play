@@ -1,24 +1,30 @@
 'use strict';
 /* 오늘 뭐 놀지 — 구글 드라이브 백업 (선택 기능)
  * - 사용자 구글 드라이브의 "앱 전용 숨김 폴더(appDataFolder)"에 파일 1개를 저장해요.
- * - 클라이언트 ID는 운동 타이머 앱과 함께 써요(웹앱의 클라이언트 ID는 공개돼도 되는 값).
- *   그래서 로그아웃할 때 권한 취소(revoke)를 하지 않아요. 취소하면 운동 타이머 연결까지 끊겨요.
+ * - 클라이언트 ID는 이 앱 전용 Google Cloud 프로젝트(what-to-play)의 것이에요(공개돼도 되는 값).
+ * - 로그아웃은 이 기기의 연결만 해제해요. 권한 취소(revoke)는 다른 기기까지 끊어서 하지 않아요.
  * - 접속 토큰은 이 탭을 닫으면 사라지는 sessionStorage 에만 잠깐 둬요.
  * - 다른 기기에서 바뀐 백업이 있으면 말없이 덮어쓰지 않고 사용자에게 물어봐요. */
-const GOOGLE_CLIENT_ID = '546249707059-lgkrkhchebvratrmlojutcmkhgii4sf1.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = '813705665291-2g1p3ra10jjrfr8tii33f66484lq9fvr.apps.googleusercontent.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const BACKUP_NAME = 'what-to-play-backup.json';
 const SYNC_KEY = 'nori_sync';
-const TOKEN_KEY = 'nori_gtoken';
+const TOKEN_KEY = 'nori_gtoken2';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 
-const SYNC_BASE = {on:false, rev:'', sig:'', at:''};
+const SYNC_BASE = {on:false, rev:'', sig:'', at:'', cid:GOOGLE_CLIENT_ID};
+let relink = false;                           // 로그인 설정(클라이언트 ID)이 바뀌어 다시 연결해야 하는 경우
 let sync = (() => {
-  try { return Object.assign({}, SYNC_BASE, JSON.parse(localStorage.getItem(SYNC_KEY) || '{}')); }
-  catch(e) { return Object.assign({}, SYNC_BASE); }
+  try {
+    const saved = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null');
+    if (saved && saved.cid !== GOOGLE_CLIENT_ID) { relink = !!saved.on; localStorage.removeItem(SYNC_KEY); }
+    else if (saved) return Object.assign({}, SYNC_BASE, saved);
+  } catch(e) { /* 저장이 막힌 환경 */ }
+  return Object.assign({}, SYNC_BASE);
 })();
 const drive = {lib:'idle', token:'', exp:0, busy:false, again:false, msg:'', conflict:null, delArmed:false, timer:0, gen:0};
+if (relink) drive.msg = '구글 로그인 설정이 바뀌었어요. 한 번 더 로그인해서 백업해 주세요.';
 try {
   const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
   if (t && t.t && t.exp > Date.now()) { drive.token = t.t; drive.exp = t.exp; }
@@ -34,27 +40,29 @@ function driveForget(){                       // 이 기기에서 연결만 해�
 }
 
 /* ───────── 백업할 내용 ───────── */
-const snapshot = () => JSON.parse(JSON.stringify({birth:state.birth, band:state.band, fav:state.fav, log:state.log, plan:state.plan}));
-const isEmptyData = d => !d.birth && !d.fav.length && !d.log.length;
+const snapshot = () => JSON.parse(JSON.stringify({birth:state.birth, band:state.band, fav:state.fav, log:state.log, plan:state.plan, mine:state.mine}));
+const isEmptyData = d => !d.birth && !d.fav.length && !d.log.length && !d.mine.length;
 function signature(d){                        // 내용이 같은지 비교 (보고 있는 연령대는 제외)
   const plan = Object.keys(d.plan).sort().map(w => [w, d.plan[w].band, d.plan[w].max, Object.entries(d.plan[w].days).sort()]);
-  const text = JSON.stringify([d.birth, [...d.fav].sort(), d.log.map(e => e.d + e.k).sort(), plan]);
+  const mine = d.mine.map(m => [m.id, m.title, m.cat, m.min, m.memo]).sort();
+  const text = JSON.stringify([d.birth, [...d.fav].sort(), d.log.map(e => e.d + e.k).sort(), plan, mine]);
   let h = 5381; for (let i = 0; i < text.length; i++) h = (h*33 ^ text.charCodeAt(i)) >>> 0;
   return text.length + ':' + h;
 }
 function mergeData(mine, theirs){             // 합치기: 찜·기록은 모두 모으고, 겹치면 이 기기 것 우선
   const logs = new Map();
   [...theirs.log, ...mine.log].forEach(e => logs.set(e.d + '|' + e.k, {k:e.k, d:e.d}));
-  return {
+  return cleanData({                          // 한도를 넘어 빠진 내 놀이의 기록까지 함께 정리
+    mine: [...new Map([...theirs.mine, ...mine.mine].map(m => [m.id, m])).values()],
     birth: mine.birth || theirs.birth,
     band: mine.band,
     fav: [...new Set([...mine.fav, ...theirs.fav])],
     log: [...logs.values()].sort((a,b) => a.d.localeCompare(b.d)).slice(-500),
     plan: Object.assign({}, theirs.plan, mine.plan)
-  };
+  });
 }
 function applyData(d){
-  Object.assign(state, d);
+  Object.assign(state, d); syncMine();
   const m = state.birth ? monthsFrom(state.birth) : null;
   if (m !== null && m <= 155) state.band = bandForMonths(m).id;
   home.picks = null; save(); render(); scrollRuler();
@@ -81,6 +89,7 @@ function requestToken(){                      // 반드시 버튼을 누른 직�
     const client = google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
       scope: DRIVE_SCOPE,
+      include_granted_scopes: false,          // 백업 권한 하나만 담긴 토큰
       callback: r => {
         if (!r || r.error) return reject(new Error('denied'));
         if (google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE)) return reject(new Error('scope'));
@@ -235,7 +244,7 @@ function whenText(iso){
   const d = new Date(iso);
   return isNaN(d) ? '' : `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-const summary = d => `찜 ${d.fav.length}개 · 기록 ${d.log.length}개 · 계획 ${Object.keys(d.plan).length}주`;
+const summary = d => `찜 ${d.fav.length}개 · 기록 ${d.log.length}개 · 내 놀이 ${d.mine.length}개 · 계획 ${Object.keys(d.plan).length}주`;
 function backupHtml(){
   const off = drive.busy || drive.lib !== 'ready' && !tokenOk() ? ' disabled' : '';
   const btn = (act, label, ghost) => `<button type="button" class="btn${ghost ? ' ghost' : ''} block" data-act="g-${act}"${off}>${label}</button>`;
@@ -247,7 +256,7 @@ function backupHtml(){
       : btn('local','이 기기 내용으로 백업 새로 만들기');
     body += '<button type="button" class="btn ghost block" data-act="g-cancel">나중에 정하기</button>';
   } else if (!sync.on) {
-    body = '<p class="small">로그인하면 아이 생일, 찜, 놀이 기록, 주간 계획을 내 구글 드라이브의 앱 전용 폴더에 저장해요. 휴대폰을 바꿔도 같은 계정으로 불러올 수 있어요.</p>' +
+    body = '<p class="small">로그인하면 아이 생일, 찜, 놀이 기록, 내가 만든 놀이, 주간 계획을 내 구글 드라이브의 앱 전용 폴더에 저장해요. 휴대폰을 바꿔도 같은 계정으로 불러올 수 있어요.</p>' +
       btn('connect', 'Google로 로그인하고 백업');
   } else {
     const dirty = signature(snapshot()) !== sync.sig;
