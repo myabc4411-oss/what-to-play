@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>오늘 뭐 놀지 - 0~12세 놀이 추천</title>
+<meta name="description" content="0~12세 연령대에 맞는 몸놀이부터 문화·예술 놀이까지 추천해 드려요.">
+<meta name="theme-color" content="#EEF3FA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10162A" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="오늘 뭐 놀지">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta property="og:title" content="오늘 뭐 놀지?">
+<meta property="og:description" content="0~12세 연령별 놀이 추천">
+<meta property="og:type" content="website">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top">
+      <div class="head-left">
+        <button type="button" class="back" id="back" aria-label="뒤로 가기" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <h1>오늘 뭐 놀지?</h1>
+      </div>
+      <button type="button" class="birth-btn" id="birthBtn">🎂 생일 입력</button>
+    </div>
+    <div class="ruler" id="ruler" role="group" aria-label="연령대 선택"></div>
+    <p class="age-note" id="ageNote"></p>
+  </header>
+  <main id="main"><noscript><p class="empty">이 앱은 JavaScript가 필요해요.</p></noscript></main>
+</div>
+<nav aria-label="메뉴"><div id="nav"></div></nav>
+<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
