@@ -218,7 +218,7 @@ function viewGuide(){
     <p class="small" style="margin-top:8px"><a href="privacy.html">개인정보 처리방침</a></p></section>`;
 }
 
-const TABS = [['today','🎲','오늘 놀이'],['plan','📅','주간 계획'],['all','🔎','전체 놀이'],['record','⭐','찜·기록'],['guide','🌱','발달·안전']];
+const TABS = [['today','🎲','오늘 놀이'],['plan','📅','주간 계획'],['all','🔎','전체 놀이'],['record','⭐','찜·기록'],['meal','🍚','식단'],['guide','🌱','발달·안전']];
 function renderHeader(){
   $('ruler').innerHTML = BANDS.map(b => `<button type="button" data-act="band" data-val="${b.id}" aria-pressed="${b.id===state.band}">${b.label}</button>`).join('');
   const m = state.birth ? monthsFrom(state.birth) : null;
@@ -239,13 +239,13 @@ function render(){
   const prev = $('ruler').scrollLeft;
   renderHeader();
   $('ruler').scrollLeft = prev;
-  $('main').innerHTML = {today:viewToday, plan:viewPlan, all:viewAll, record:viewRecord, guide:viewGuide}[tab]();
+  $('main').innerHTML = {today:viewToday, plan:viewPlan, all:viewAll, record:viewRecord, meal:viewMeal, guide:viewGuide}[tab]();
   $('back').hidden = tab === 'today';
   $('nav').innerHTML = TABS.map(([id,icon,label]) => `<button type="button" data-act="tab" data-val="${id}"${id===tab?' aria-current="page"':''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('');
 }
 
 /* ───────── 화면 전환 + 뒤로가기 (history API) ─────────
-   주소: #/today(첫 화면) · #/plan · #/all · #/record · #/guide · #/<탭>/p/<연령>/<놀이> · #/<탭>/birth
+   주소: #/today(첫 화면) · #/plan · #/all · #/record · #/meal · #/guide · #/<탭>/p/<연령>/<놀이> · #/<탭>/birth
          #/<탭>/new(내 놀이 기록) · #/<탭>/edit/<id>(내 놀이 수정) · 내 놀이 상세는 p/my/<id>
    기록 깊이 d: 0 = 오늘 놀이(첫 화면). 뒤로가기는 상세 → 탭 → 첫 화면 → 앱 종료 순서. */
 const depth = () => (history.state && history.state.d) || 0;
