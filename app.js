@@ -379,6 +379,7 @@ document.addEventListener('click', e => {
   if (sheetKey && !BYKEY.has(sheetKey)) return closeSheet();   // 삭제·복원으로 없어진 내 놀이
   if (act === 'tab') goTab(val);
   else if (act.startsWith('m-')) mineAction(act.slice(2), el);
+  else if (act.startsWith('ml-')) mealAction(act.slice(3), el);
   else if (act === 'band') { state.band = val; save(); render(); scrollRuler(); }
   else if (act === 'set' && group === 'plan.max') planAction('pmax', el);
   else if (['week','remake','pband','pswap','pdone'].includes(act)) planAction(act, el);

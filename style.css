@@ -39,7 +39,7 @@ h2{font-size:20px}
 h3{font-size:17px;margin-bottom:6px}
 .btn{padding:9px 14px;border-radius:12px;background:var(--brand);color:var(--on-brand);font-weight:700;font-size:14px}
 .btn.ghost{background:var(--soft);color:var(--ink)}
-.btn.block{width:100%;padding:13px}
+.btn.block{width:100%;padding:13px;box-sizing:border-box}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
 .chip{padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13px}
 .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
@@ -129,14 +129,18 @@ h1{font-size:23px;white-space:nowrap}
 .fold[open] summary::after{transform:rotate(180deg)}
 .fold>:not(summary){margin-left:16px;margin-right:16px}
 .fold>:last-child{margin-bottom:16px}
-.meal-today{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.meal-today{display:grid;grid-template-columns:repeat(var(--n,3),1fr);gap:8px}
 .meal-today div{background:var(--soft);border-radius:12px;padding:10px 6px;text-align:center}
 .meal-today span{display:block;font-size:12px;color:var(--sub)}
 .meal-today strong{display:block;font-size:15px;margin-top:2px}
-.mw-row{display:grid;grid-template-columns:42px repeat(3,1fr);gap:4px;padding:7px 4px;border-bottom:1px solid var(--line);font-size:13.5px;text-align:center}
+.mw-row{display:grid;grid-template-columns:34px repeat(var(--n,3),minmax(0,1fr));gap:4px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px;text-align:center;align-items:center}
 .mw-row span:first-child{font-weight:700}
 .mw-head{font-size:12px;color:var(--sub)}
 .mw-row.now{background:var(--soft);border-radius:10px;font-weight:700;border-bottom-color:transparent}
+.facts{margin-top:10px}
+.facts div{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.facts dt{flex:0 0 78px;color:var(--sub);font-size:13px}
+.facts dd{flex:1;min-width:0}
 .mtable{width:100%;border-collapse:collapse;font-size:13.5px}
 .mtable th,.mtable td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
 .mtable th{font-size:12px;color:var(--sub)}
