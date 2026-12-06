@@ -92,7 +92,7 @@ const matchPlace = (a,p) => p === 'all' || a.place === 'b' || a.place === p;
 const matchTime = (a,t) => !t || a.min <= t;
 
 function pool(slot){
-  return ALL.filter(a => a.band === state.band && SLOTS[slot].cats.includes(a.cat) && matchPlace(a,home.place) && matchTime(a,home.time));
+  return playsForBand().filter(a => SLOTS[slot].cats.includes(a.cat) && matchPlace(a,home.place) && matchTime(a,home.time));
 }
 function pickOne(slot, exclude){
   let list = pool(slot);
@@ -102,11 +102,12 @@ function pickOne(slot, exclude){
   const recent = new Set(state.log.filter(e => e.d >= daysAgo(2)).map(e => e.k));
   const fresh = list.filter(a => !recent.has(a.key));
   if (fresh.length) list = fresh;
+  list = list.flatMap(a => a.mine ? [a,a,a] : [a]);          // 내가 만든 놀이는 뽑힐 확률을 조금 높여요
   return list[Math.floor(Math.random()*list.length)];
 }
 function ensurePicks(){
   const sig = [state.band, home.place, home.time, ymd()].join('/');
-  if (home.sig !== sig || !home.picks) {
+  if (home.sig !== sig || !home.picks || home.picks.some(k => k && !BYKEY.has(k))) {   // 지운 내 놀이가 남아 있으면 다시 뽑아요
     home.sig = sig;
     home.picks = SLOTS.map((_,i) => { const a = pickOne(i); return a ? a.key : null; });
   }
@@ -159,12 +160,11 @@ function viewToday(){
 
 function filtered(){
   const q = filter.q.trim().toLowerCase();
-  return ALL.filter(a => a.band === state.band
-    && (filter.cat === 'all' || a.cat === filter.cat)
+  return playsForBand().filter(a => (filter.cat === 'all' || a.cat === filter.cat)
     && matchPlace(a, filter.place) && matchTime(a, filter.time)
     && (!filter.energy || a.energy === filter.energy)
     && (!filter.nomat || !a.mat)
-    && (!q || [a.title,a.mat,a.good,a.steps.join(' '),CATS[a.cat].name].join(' ').toLowerCase().includes(q)));
+    && (!q || [a.title,a.mat,a.good,a.steps.join(' '),a.memo || '',CATS[a.cat].name].join(' ').toLowerCase().includes(q)));
 }
 function listHtml(){
   const list = filtered();

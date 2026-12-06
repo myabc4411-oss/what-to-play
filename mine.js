@@ -31,8 +31,12 @@ function cleanMine(list){
 /* state.mine → 놀이 찾기 표(BYKEY). state.mine 이 바뀌면 불러요. */
 function syncMine(){
   for (const k of [...BYKEY.keys()]) if (isMineKey(k)) BYKEY.delete(k);
-  for (const m of state.mine) BYKEY.set('my|' + m.id, Object.assign({key:'my|' + m.id, mine:true, band:null}, m));
+  /* 놀이 목록·추천에서 앱의 놀이와 함께 쓸 수 있게 빈 칸을 채워 둬요 (장소는 어디서든, 분위기·준비물은 정보 없음) */
+  for (const m of state.mine) BYKEY.set('my|' + m.id, Object.assign({key:'my|' + m.id, mine:true, band:null, place:'b', energy:0, mat:'', steps:[], good:'', safe:''}, m));
 }
+/* 내 놀이 전부 (최근에 만든 것부터) — 모든 연령대에서 보이고, 고른 분야(몸놀이 등)에 들어가요 */
+const minePlays = () => state.mine.map(m => BYKEY.get('my|' + m.id)).filter(Boolean).reverse();
+const playsForBand = () => minePlays().concat(ALL.filter(a => a.band === state.band));
 
 function addLog(k, d){
   if (state.log.some(e => e.k === k && e.d === d)) return false;
